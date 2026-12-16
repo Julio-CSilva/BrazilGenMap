@@ -24,16 +24,16 @@ and research groups.
     NCBI API to download detailed metadata for each sample.
 - **results/** — Output directory for the generated `.csv` files (git-ignored).
 - **alignment_and_QC/**
-   -`controlQuality_and_alignment.sh` — Aligns raw data sequences and performs quality control on the samples.
+  - `controlQuality_and_alignment.sh` — Aligns raw data sequences and performs quality control on the samples.
 - **variant_calling/**
   - `deepvariant_calling` — Performs variant calling on the aligned samples using the DeepVariant tool.
   - `mpileup` — Mpileup, a SAMtools command-line tool, provides a summary of the coverage of the mapped reads.
 - **annotation/**
   - `annotation_pipeline` — A customized pipeline for functional annotation of the generated VCFs.
-- **genes_lists/**
-  - `oncogenes.xlsx` — List of oncogenes used for genomic mapping, retrieved from the Oncogene Database (doi.org/10.1016/j.jgg.2016.12.004).
-  - `suppressors.xlsx` — List of tumor suppressor genes used for genomic mapping, retrieved from the Tumor Suppressor Genes Database (doi.org/10.1093/nar/gks937).
-  - `hallmarks.xlsx` — List of Hallmark genes used for genomic mapping. Manually curated list of 1558 cancer hallmark genes assigned to 21 pathways and assembled by NanoString Technologies (Seattle, WA).
+- **genomic_mapping/** — `gene_lists_analysis` compares variants with gene lists. `enrichment_analysis` tests MSigDB pathway enrichment.
+- **[genes_lists/](genes_lists/README.md)** — Formats, sources and terms for local reference lists.
+- **relatedness_analysis/** — `king` estimates kinship from a multisample VCF.
+- **environment.genomics.yml** — Conda environment for the two R scripts and KING.
 - **environment.yml** — Conda environment definition.
 - **.env.example** — Template for the required environment variables.
 
@@ -45,7 +45,13 @@ and research groups.
 Make sure you have [Anaconda](https://www.anaconda.com/) or
 [Miniconda](https://docs.conda.io/en/latest/miniconda.html) installed.
 
-### 2. Clone the repository
+### 2. Open the project
+
+If you received a code ZIP, extract it, enter the BrazilGenMap folder and
+skip the clone step. A Git clone includes earlier revisions.
+
+To clone the repository, run
+
 ```bash
 git clone https://github.com/Julio-CSilva/BrazilGenMap.git
 cd BrazilGenMap
@@ -92,15 +98,14 @@ OUTPUT_FILE_LIST_METADATA=results/sra_metadata.csv
 
 ## 🛠️ Usage
 
-Run the steps in order to get the full data flow.
+Run the SRA steps from the project root.
 
 ### Step 1 — Search SRA IDs
 `searchSRA.py` combines disease × institution × organism terms and saves the
 results.
 
 ```bash
-cd search_SRA
-python searchSRA.py
+python search_SRA/searchSRA.py
 ```
 **Output:** a CSV (defined by `OUTPUT_FILE_LIST_SRA`) with the searches and the
 IDs found.
@@ -110,7 +115,7 @@ IDs found.
 metadata.
 
 ```bash
-python querySRA.py
+python search_SRA/querySRA.py
 ```
 **Output:** a CSV (defined by `OUTPUT_FILE_LIST_METADATA`) with detailed
 information such as BioProject, organism, library strategy, submitting center,
@@ -120,7 +125,7 @@ study title, etc.
 To only list the unique IDs found, without fetching metadata:
 
 ```bash
-python concat.py
+python search_SRA/concat.py
 ```
 
 ---
@@ -148,8 +153,41 @@ The main retrieval script:
 
 ---
 
+## Genomic mapping and relatedness
+
+These analyses run independently of the SRA search. From the project root,
+create the environment, supply authorized input paths and choose an analysis.
+The final output directory argument is optional and defaults to `results/`.
+Each run writes to a fresh private subdirectory.
+
+```bash
+conda env create -f environment.genomics.yml
+conda activate BrazilGenMap-genomics
+
+Rscript --vanilla genomic_mapping/gene_lists_analysis ../private/my_variants.xlsx genes_lists/local results
+Rscript --vanilla genomic_mapping/enrichment_analysis ../private/my_variants.xlsx results
+bash relatedness_analysis/king ../private/variants.vcf.gz results
+```
+
+- **Gene lists.** The first worksheet needs `CHROM` (or `#CHROM`), `POS`,
+  `REF` (or `REF...4`), `ALT` and `Gene.refGene`, with one gene symbol per row.
+  Supply the [three local lists](genes_lists/README.md). UpSetR plots
+  intersections of distinct variants by coordinates and alleles in `Rplot.png`.
+- **Enrichment.** Only `Gene.refGene` is required. On first use msigdbr may
+  download the human MSigDB H collection. Local analysis uses clusterProfiler,
+  a 0.05 cutoff and Benjamini–Hochberg adjustment. The script saves
+  `enrichment_hallmark.png` only if significant pathways are found.
+- **Relatedness.** Supply a sorted VCF with two or more samples.
+  BCFtools and Tabix filter and index biallelic SNPs on autosomes
+  `1–22` or `chr1–chr22`. Without an input pedigree, PLINK 2 uses each
+  sample ID as its own family ID. KING reports kinship in `result_king.kin0`
+  and may skip IBD segments for small groups.
+
+---
+
 ## 🔐 Security & Best Practices
 
+- Run `bash tests/check_privacy.sh` inside a Git clone to check ignore rules.
 - **Secrets stay out of git.** Credentials live only in `.env`, which is
   git-ignored. The repository ships an `.env.example` template instead.
 - **Rate limiting.** The scripts respect NCBI's request limits (3 req/s
@@ -161,8 +199,14 @@ The main retrieval script:
   adapt these scripts to parse XML from untrusted sources, consider using
   [`defusedxml`](https://pypi.org/project/defusedxml/) to mitigate XML-based
   attacks.
-- **Public data only.** This project handles publicly available SRA metadata;
-  no patient-level or personally identifiable data is processed.
+- The SRA step queries public metadata. VCFs, variant workbooks, PLINK files
+  and kinship reports may disclose personal and genetic data. Keep inputs in
+  private storage outside the repository.
+- Restrict access to outputs, plots, indexes and logs. Git ignore rules reduce
+  accidental additions. They cannot protect tracked files or filter a manual ZIP.
+- When sharing code, inspect the selected files and exclude `.git/`, credentials,
+  workbooks and results. Older commits may retain personal metadata and
+  third-party lists. See [GitHub's guidance on repository history](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
 
 ---
 
@@ -172,4 +216,4 @@ Contributions are welcome! Feel free to open an issue or submit a pull request.
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+The project code is licensed under the [MIT License](LICENSE).

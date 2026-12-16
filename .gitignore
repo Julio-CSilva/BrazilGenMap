@@ -1,10 +1,52 @@
 # Environment / secrets
 .env
-.env.local
+.env.*
+!.env.example
 
 # Generated results — dados genômicos/de pacientes (LGPD), nunca commitar
-results/*
-!results/.gitkeep
+**/results/*
+!/results/.gitkeep
+/genes_lists/local/
+/genes_lists/*.xlsx
+*[Vv]ariant*.xlsx
+resultados_busca_sra.csv
+sra_metadata.csv
+sra1.txt
+sra_list.txt
+*.log
+*.log.txt
+.Rhistory
+.RData
+Rplots.pdf
+Rplot.png
+enrichment_hallmark.png
+/Relatorio-BrazilGenMap-*.pdf
+/BrazilGenMap-codigo.zip
+
+# PLINK, KING e índices de variantes
+*.bed
+*.bim
+*.fam
+*.ped
+*.map
+*.pgen
+*.pvar
+*.pvar.zst
+*.psam
+*.kin
+*.kin0
+*.seg
+*.seg.gz
+*.ibdseg
+*.king
+*.king.bin
+*.king.id
+result_king*
+*.tbi
+*.csi
+*.bcf
+*.vcf.bgz
+*.gvcf.gz
 
 # Arquivos de dados genômicos (em qualquer diretório)
 *.vcf

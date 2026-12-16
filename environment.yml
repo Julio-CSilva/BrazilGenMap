@@ -50,4 +50,3 @@ dependencies:
   - pip:
       - python-dotenv==1.2.1
       - defusedxml==0.7.1
-prefix: /home/jlc-pc-wsl/miniconda3/envs/BrazilGenMap

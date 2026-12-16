@@ -1,0 +1,17 @@
+name: BrazilGenMap-genomics
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - r-base
+  - r-readxl
+  - r-upsetr
+  - r-ggplot2
+  - r-msigdbr>=25
+  - bioconductor-clusterprofiler
+  - bioconductor-enrichplot
+  - bcftools
+  - htslib
+  - plink2
+  - king=2.3

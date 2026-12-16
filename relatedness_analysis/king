@@ -1,11 +1,40 @@
-echo "Starting analysis with sample VCFs"
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
 
-tabix -p vcf variants.vcf.gz
+if (( $# < 1 || $# > 2 )); then
+    echo "Uso: bash relatedness_analysis/king <variantes.vcf.gz> [diretório de resultados]" >&2
+    exit 2
+fi
+[[ -f $1 && -r $1 && -s $1 ]] || { echo "VCF ausente, vazio ou ilegível." >&2; exit 1; }
+for tool in bcftools tabix plink2 king; do
+    command -v "$tool" >/dev/null || { echo "Instale $tool." >&2; exit 1; }
+done
 
-bcftools view -r chr1,chr2,chr3,chr4,chr5,chr6,chr7,chr8,chr9,chr10,chr11,chr12,chr13,chr14,chr15,chr16,chr17,chr18,chr19,chr20,chr21,chr22  -v snps  -m2 -M2 -Oz -o result.autossomal.vcf.gz  variants.vcf.gz
+input=$(realpath -- "$1")
+root=${2:-results}
+mkdir -p -- "$root"
+run=$(mktemp -d -- "$root/king.XXXXXXXX")
+echo "Diretório privado da execução: $run"
+cd -- "$run"
 
-tabix -p vcf result.autossomal.vcf.gz
+# -t permite ler o VCF sem gravar um índice ao lado da entrada.
+targets=$(printf '%s,' {1..22} chr{1..22})
+bcftools view -t "${targets%,}" -v snps -m2 -M2 -Oz -o autosomes.vcf.gz "$input"
+tabix -p vcf autosomes.vcf.gz
+if [[ $(bcftools index -n autosomes.vcf.gz) == 0 ]]; then
+    echo "Nenhum SNP bialélico nos autossomos 1–22 ou chr1–chr22." >&2
+    exit 1
+fi
+if (( $(bcftools query -l autosomes.vcf.gz | wc -l) < 2 )); then
+    echo "A análise de parentesco exige pelo menos duas amostras." >&2
+    exit 1
+fi
 
-plink2  --vcf result.autossomal.vcf.gz --vcf-half-call missing --make-bed  --out result
-
+# Sem pedigree, evite que o KING interprete o FID padrão 0 como uma única família.
+plink2 --vcf autosomes.vcf.gz --double-id --vcf-half-call missing --make-bed --out result
 king -b result.bed --ibdseg --kinship --prefix result_king
+if [[ ! -s result_king.kin0 ]] || (( $(wc -l < result_king.kin0) < 2 )); then
+    echo "O KING não produziu estimativas entre pares. Confira o log e a cobertura." >&2
+    exit 1
+fi
